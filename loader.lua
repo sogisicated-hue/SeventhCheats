@@ -1,22 +1,56 @@
 --[[
-	Seventh Cheats — Glass Key Loader v2
-	Animated glass key prompt -> Vampauth HWID check -> payload
+	Seventh Cheats — Glass Key Loader v4
+	Saves key -> auto-validates on next run -> loads instantly if valid
 ]]
 
 local VAMPAUTH_URL = "https://vampauth.com/v1/loaders/d796daf60db8359a164146f33dc4ca8a.lua"
+local KEY_FILE = "SeventhKey.txt"
 
-local TweenService = game:GetService("TweenService")
-local Players = game:GetService("Players")
-local localPlayer = Players.LocalPlayer
-local parentUI = (gethui and gethui()) or localPlayer:WaitForChild("PlayerGui")
+local TweenService     = game:GetService("TweenService")
+local RunService       = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local Players          = game:GetService("Players")
+local localPlayer      = Players.LocalPlayer
+local parentUI         = (gethui and gethui()) or localPlayer:WaitForChild("PlayerGui")
 
 local ACCENT  = Color3.fromRGB(230, 116, 154)
 local ACCENT2 = Color3.fromRGB(255, 107, 74)
 local TEXT    = Color3.fromRGB(246, 244, 250)
-local SUB     = Color3.fromRGB(168, 160, 178)
-local BG      = Color3.fromRGB(12, 12, 16)
+local SUB     = Color3.fromRGB(170, 162, 182)
+local BG      = Color3.fromRGB(12, 12, 17)
 
-local key = script_key or (getgenv and getgenv().script_key) or ""
+local function loadSavedKey()
+	local k = getgenv().SeventhKey
+	if (not k or k == "") and isfile and isfile(KEY_FILE) then
+		local ok, c = pcall(readfile, KEY_FILE)
+		if ok and type(c) == "string" and c ~= "" then k = c:match("^%s*(.-)%s*$") end
+	end
+	return k or ""
+end
+
+local function saveKey(k)
+	if not k or k == "" then return end
+	getgenv().SeventhKey = k
+	if writefile then pcall(writefile, KEY_FILE, k) end
+end
+
+local function clearSavedKey()
+	getgenv().SeventhKey = nil
+	if writefile then pcall(writefile, KEY_FILE, "") end
+end
+
+local function tryLoadViaVampauth(k)
+	getgenv().script_key = k
+	script_key = k
+	local ok, err = pcall(function()
+		local src = game:HttpGet(VAMPAUTH_URL)
+		if not src or src == "" or src:lower():find("invalid") then
+			error("Invalid key or HWID mismatch")
+		end
+		loadstring(src)()
+	end)
+	return ok, err
+end
 
 local function make(class, props, parent)
 	local i = Instance.new(class)
@@ -32,35 +66,39 @@ local function stroke(i, col, th, tr)
 	}, i)
 end
 
-local function askKey()
+local function askKey(prefill)
 	local gui = make("ScreenGui", {
 		Name = "SeventhLoader", ResetOnSpawn = false,
 		DisplayOrder = 1001, IgnoreGuiInset = true,
 		ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
 	}, parentUI)
 
-	-- Dim backdrop
 	local dim = make("Frame", {
 		Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(0, 0, 0),
-		BackgroundTransparency = 0.45, BorderSizePixel = 0,
+		BackgroundTransparency = 0.42, BorderSizePixel = 0,
 	}, gui)
 
-	-- Panel
-	local bg = make("Frame", {
-		Size = UDim2.fromOffset(460, 290),
+	local glow = make("Frame", {
+		Size = UDim2.fromOffset(500, 330),
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.5),
-		BackgroundColor3 = BG, BackgroundTransparency = 0.06,
-		BorderSizePixel = 0, ClipsDescendants = true,
-	}, gui)
-	corner(bg, 16)
-	local mainStroke = stroke(bg, ACCENT, 1.5, 0.25)
-
-	-- Animated gradient top bar
-	local topLine = make("Frame", {
-		Size = UDim2.new(1, 0, 0, 3), BackgroundColor3 = Color3.new(1, 1, 1),
+		BackgroundColor3 = ACCENT, BackgroundTransparency = 0.9,
 		BorderSizePixel = 0,
-	}, bg)
+	}, gui); corner(glow, 24)
+
+	local panel = make("Frame", {
+		Size = UDim2.fromOffset(480, 310),
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		BackgroundColor3 = BG, BackgroundTransparency = 0.12,
+		BorderSizePixel = 0, ClipsDescendants = true,
+	}, gui); corner(panel, 18)
+	local mainStroke = stroke(panel, ACCENT, 1.5, 0.22)
+
+	local topLine = make("Frame", {
+		Size = UDim2.new(1, 0, 0, 2), BackgroundColor3 = Color3.new(1, 1, 1),
+		BorderSizePixel = 0,
+	}, panel)
 	local grad = make("UIGradient", {
 		Color = ColorSequence.new({
 			ColorSequenceKeypoint.new(0, ACCENT),
@@ -69,225 +107,216 @@ local function askKey()
 		}),
 	}, topLine)
 
-	-- Moving orbs inside panel
+	local orbLayer = make("Frame", {
+		Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, ClipsDescendants = true,
+	}, panel)
 	local orbs = {}
-	for i = 1, 3 do
+	for i = 1, 4 do
 		local orb = make("Frame", {
-			Size = UDim2.fromOffset(90 + i * 26, 90 + i * 26),
+			Size = UDim2.fromOffset(110 + i * 26, 110 + i * 26),
 			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.new(0.2 + i * 0.3, 0, 0.2 + i * 0.25, 0),
-			BackgroundColor3 = i % 2 == 0 and ACCENT or ACCENT2,
+			Position = UDim2.new(0.15 + i * 0.22, 0, 0.18 + i * 0.2, 0),
+			BackgroundColor3 = (i % 2 == 0) and ACCENT or ACCENT2,
 			BackgroundTransparency = 0.88, BorderSizePixel = 0,
-		}, bg)
-		corner(orb, 999)
-		orbs[i] = orb
+		}, orbLayer); corner(orb, 999); orbs[i] = orb
 	end
 
-	-- Header row
-	local badge = make("Frame", {
-		Size = UDim2.fromOffset(28, 28), Position = UDim2.fromOffset(20, 20),
+	local sheen = make("Frame", {
+		Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(1, 1, 1),
+		BackgroundTransparency = 0.95, BorderSizePixel = 0,
+	}, panel); corner(sheen, 18)
+	make("UIGradient", {
+		Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 255, 255)),
+			ColorSequenceKeypoint.new(0.45, Color3.fromRGB(0, 0, 0)),
+			ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 255, 255)),
+		}), Rotation = 135,
+	}, sheen)
+
+	local iconBadge = make("Frame", {
+		Size = UDim2.fromOffset(34, 34), Position = UDim2.fromOffset(22, 20),
 		BackgroundColor3 = ACCENT, BackgroundTransparency = 0.15,
 		BorderSizePixel = 0,
-	}, bg)
-	corner(badge, 9)
+	}, panel); corner(iconBadge, 10)
 	make("TextLabel", {
 		Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1,
 		Text = "✦", Font = Enum.Font.GothamBold,
-		TextSize = 14, TextColor3 = Color3.new(1, 1, 1),
-	}, badge)
+		TextSize = 16, TextColor3 = Color3.new(1, 1, 1),
+	}, iconBadge)
 
 	make("TextLabel", {
-		Size = UDim2.new(1, -80, 0, 24), Position = UDim2.fromOffset(58, 18),
+		Size = UDim2.new(1, -140, 0, 22), Position = UDim2.fromOffset(66, 16),
 		BackgroundTransparency = 1, Text = "Seventh Cheats",
 		TextXAlignment = Enum.TextXAlignment.Left,
-		Font = Enum.Font.GothamBold, TextSize = 17, TextColor3 = TEXT,
-	}, bg)
+		Font = Enum.Font.GothamBold, TextSize = 18, TextColor3 = TEXT,
+	}, panel)
 	make("TextLabel", {
-		Size = UDim2.new(1, -80, 0, 16), Position = UDim2.fromOffset(58, 41),
-		BackgroundTransparency = 1, Text = "Key System  •  HWID locked",
+		Size = UDim2.new(1, -140, 0, 16), Position = UDim2.fromOffset(66, 39),
+		BackgroundTransparency = 1, Text = "Glass Key System  •  HWID Locked",
 		TextXAlignment = Enum.TextXAlignment.Left,
 		Font = Enum.Font.Gotham, TextSize = 11, TextColor3 = SUB,
-	}, bg)
+	}, panel)
 
-	-- Live status chip
-	local chip = make("Frame", {
-		Size = UDim2.fromOffset(96, 22), AnchorPoint = Vector2.new(1, 0),
-		Position = UDim2.new(1, -18, 0, 22),
-		BackgroundColor3 = Color3.fromRGB(22, 34, 26), BackgroundTransparency = 0.15,
+	local pill = make("Frame", {
+		Size = UDim2.fromOffset(104, 24), AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.new(1, -20, 0, 22),
+		BackgroundColor3 = Color3.fromRGB(20, 34, 26), BackgroundTransparency = 0.1,
 		BorderSizePixel = 0,
-	}, bg)
-	corner(chip, 11); stroke(chip, Color3.fromRGB(90, 200, 130), 1, 0.55)
-	local chipDot = make("Frame", {
-		Size = UDim2.fromOffset(6, 6), Position = UDim2.fromOffset(10, 8),
-		BackgroundColor3 = Color3.fromRGB(120, 225, 170),
-		BorderSizePixel = 0,
-	}, chip)
-	corner(chipDot, 3)
-	make("TextLabel", {
-		Size = UDim2.new(1, -24, 1, 0), Position = UDim2.fromOffset(22, 0),
+	}, panel); corner(pill, 12); stroke(pill, Color3.fromRGB(100, 210, 140), 1, 0.5)
+	local pillDot = make("Frame", {
+		Size = UDim2.fromOffset(6, 6), Position = UDim2.fromOffset(11, 9),
+		BackgroundColor3 = Color3.fromRGB(120, 225, 170), BorderSizePixel = 0,
+	}, pill); corner(pillDot, 3)
+	local pillText = make("TextLabel", {
+		Size = UDim2.new(1, -24, 1, 0), Position = UDim2.fromOffset(23, 0),
 		BackgroundTransparency = 1, Text = "KEYAUTH",
 		TextXAlignment = Enum.TextXAlignment.Left,
 		Font = Enum.Font.GothamBold, TextSize = 9,
 		TextColor3 = Color3.fromRGB(120, 225, 170),
-	}, chip)
+	}, pill)
 
-	-- Input box
 	local inputWrap = make("Frame", {
-		Size = UDim2.new(1, -40, 0, 46), Position = UDim2.fromOffset(20, 82),
-		BackgroundColor3 = Color3.fromRGB(24, 24, 30),
+		Size = UDim2.new(1, -44, 0, 48), Position = UDim2.fromOffset(22, 76),
+		BackgroundColor3 = Color3.fromRGB(22, 22, 29),
 		BackgroundTransparency = 0.1, BorderSizePixel = 0,
-	}, bg)
-	corner(inputWrap, 10)
-	local inputStroke = stroke(inputWrap, Color3.fromRGB(72, 64, 82), 1, 0.4)
+	}, panel); corner(inputWrap, 11)
+	local inputStroke = stroke(inputWrap, Color3.fromRGB(72, 64, 84), 1, 0.4)
 
 	local input = make("TextBox", {
-		Size = UDim2.new(1, -84, 1, 0), Position = UDim2.fromOffset(14, 0),
-		BackgroundTransparency = 1, Text = "",
-		PlaceholderText = "PASTE-KEY-HERE",
+		Size = UDim2.new(1, -86, 1, 0), Position = UDim2.fromOffset(14, 0),
+		BackgroundTransparency = 1, Text = prefill or "",
+		PlaceholderText = "PASTE LICENSE KEY...",
 		PlaceholderColor3 = Color3.fromRGB(118, 110, 132),
 		TextColor3 = TEXT, Font = Enum.Font.GothamBold,
 		TextSize = 14, TextXAlignment = Enum.TextXAlignment.Left,
 		ClearTextOnFocus = false,
 	}, inputWrap)
 
-	-- Paste + Copy buttons
 	local pasteBtn = make("TextButton", {
-		Size = UDim2.fromOffset(30, 26), AnchorPoint = Vector2.new(1, 0.5),
+		Size = UDim2.fromOffset(30, 28), AnchorPoint = Vector2.new(1, 0.5),
 		Position = UDim2.new(1, -46, 0.5, 0),
-		BackgroundColor3 = Color3.fromRGB(38, 34, 46),
+		BackgroundColor3 = Color3.fromRGB(38, 34, 48),
 		Text = "P", Font = Enum.Font.GothamBold, TextSize = 11,
 		TextColor3 = SUB, AutoButtonColor = false,
-	}, inputWrap); corner(pasteBtn, 6)
+	}, inputWrap); corner(pasteBtn, 7); stroke(pasteBtn, Color3.fromRGB(72, 64, 84), 1, 0.5)
 
 	local copyBtn = make("TextButton", {
-		Size = UDim2.fromOffset(30, 26), AnchorPoint = Vector2.new(1, 0.5),
+		Size = UDim2.fromOffset(30, 28), AnchorPoint = Vector2.new(1, 0.5),
 		Position = UDim2.new(1, -12, 0.5, 0),
-		BackgroundColor3 = Color3.fromRGB(38, 34, 46),
+		BackgroundColor3 = Color3.fromRGB(38, 34, 48),
 		Text = "C", Font = Enum.Font.GothamBold, TextSize = 11,
 		TextColor3 = SUB, AutoButtonColor = false,
-	}, inputWrap); corner(copyBtn, 6)
+	}, inputWrap); corner(copyBtn, 7); stroke(copyBtn, Color3.fromRGB(72, 64, 84), 1, 0.5)
 
-	-- Status line
 	local status = make("TextLabel", {
-		Size = UDim2.new(1, -40, 0, 18), Position = UDim2.fromOffset(22, 136),
+		Size = UDim2.new(1, -44, 0, 18), Position = UDim2.fromOffset(24, 134),
 		BackgroundTransparency = 1, Text = "Waiting for license key...",
 		TextXAlignment = Enum.TextXAlignment.Left,
 		Font = Enum.Font.Gotham, TextSize = 11, TextColor3 = SUB,
-	}, bg)
+	}, panel)
 
-	-- Progress track
-	local progressTrack = make("Frame", {
-		Size = UDim2.new(1, -40, 0, 3), Position = UDim2.fromOffset(20, 162),
-		BackgroundColor3 = Color3.fromRGB(40, 36, 48), BorderSizePixel = 0,
-	}, bg); corner(progressTrack, 2)
-	local progressFill = make("Frame", {
-		Size = UDim2.new(0, 0, 1, 0), BackgroundColor3 = ACCENT,
-		BorderSizePixel = 0,
-	}, progressTrack); corner(progressFill, 2)
+	local progTrack = make("Frame", {
+		Size = UDim2.new(1, -44, 0, 3), Position = UDim2.fromOffset(22, 160),
+		BackgroundColor3 = Color3.fromRGB(40, 36, 50), BorderSizePixel = 0,
+	}, panel); corner(progTrack, 2)
+	local progFill = make("Frame", {
+		Size = UDim2.new(0, 0, 1, 0), BackgroundColor3 = ACCENT, BorderSizePixel = 0,
+	}, progTrack); corner(progFill, 2)
 
-	-- Load button
-	local btn = make("TextButton", {
-		Size = UDim2.new(1, -40, 0, 44), Position = UDim2.fromOffset(20, 184),
+	local loadBtn = make("TextButton", {
+		Size = UDim2.new(1, -44, 0, 46), Position = UDim2.fromOffset(22, 182),
 		BackgroundColor3 = ACCENT, Text = "LOAD SEVENTH CHEATS",
 		Font = Enum.Font.GothamBold, TextSize = 14,
 		TextColor3 = Color3.new(1, 1, 1), AutoButtonColor = false,
-	}, bg); corner(btn, 10)
+	}, panel); corner(loadBtn, 11)
 	make("UIGradient", {
 		Color = ColorSequence.new({
-			ColorSequenceKeypoint.new(0, Color3.fromRGB(240, 130, 168)),
-			ColorSequenceKeypoint.new(1, Color3.fromRGB(198, 88, 132)),
-		}),
-		Rotation = 90,
-	}, btn)
+			ColorSequenceKeypoint.new(0, Color3.fromRGB(242, 132, 170)),
+			ColorSequenceKeypoint.new(1, Color3.fromRGB(198, 86, 132)),
+		}), Rotation = 90,
+	}, loadBtn)
 
-	-- Footer
 	make("TextLabel", {
-		Size = UDim2.new(1, -40, 0, 18), Position = UDim2.fromOffset(20, 246),
+		Size = UDim2.new(1, -44, 0, 18), Position = UDim2.fromOffset(22, 244),
 		BackgroundTransparency = 1,
-		Text = "Paste key (P)  •  Copy (C)  •  Enter to load",
+		Text = "P = Paste from clipboard   •   C = Copy key   •   Enter = Load",
 		TextXAlignment = Enum.TextXAlignment.Center,
 		Font = Enum.Font.Gotham, TextSize = 10, TextColor3 = SUB,
-	}, bg)
+	}, panel)
 
-	-- Animation loop
-	local conn
-	conn = game:GetService("RunService").RenderStepped:Connect(function()
-		if not gui.Parent then conn:Disconnect() return end
+	local dragging, dragStart, startPos = false, nil, nil
+	panel.InputBegan:Connect(function(inp)
+		if inp.UserInputType == Enum.UserInputType.MouseButton1 then
+			if UserInputService:GetFocusedTextBox() == input then return end
+			dragging = true; dragStart = inp.Position; startPos = panel.Position
+		end
+	end)
+	local dragConn = UserInputService.InputChanged:Connect(function(inp)
+		if dragging and inp.UserInputType == Enum.UserInputType.MouseMovement then
+			local d = inp.Position - dragStart
+			local newPos = UDim2.new(startPos.X.Scale, startPos.X.Offset + d.X,
+				startPos.Y.Scale, startPos.Y.Offset + d.Y)
+			panel.Position = newPos; glow.Position = newPos
+		end
+	end)
+	local endConn = UserInputService.InputEnded:Connect(function(inp)
+		if inp.UserInputType == Enum.UserInputType.MouseButton1 then dragging = false end
+	end)
+
+	local animConn = RunService.RenderStepped:Connect(function()
+		if not gui.Parent then animConn:Disconnect() return end
 		local t = tick()
-		grad.Offset = Vector2.new(math.sin(t * 0.9) * 0.4, 0)
-		mainStroke.Transparency = 0.22 + math.sin(t * 2.2) * 0.08
-		chipDot.BackgroundTransparency = 0.3 + math.sin(t * 4) * 0.3
+		grad.Offset = Vector2.new(math.sin(t * 0.9) * 0.45, 0)
+		mainStroke.Transparency = 0.18 + math.sin(t * 2.2) * 0.08
+		glow.BackgroundTransparency = 0.88 + math.sin(t * 1.8) * 0.04
+		pillDot.BackgroundTransparency = 0.2 + math.sin(t * 4) * 0.3
 		for i, orb in ipairs(orbs) do
 			orb.Position = UDim2.new(
-				0.2 + i * 0.3 + math.sin(t * 0.5 + i) * 0.05,
-				0, 0.2 + i * 0.25 + math.cos(t * 0.4 + i) * 0.05, 0
+				0.15 + i * 0.22 + math.sin(t * 0.5 + i) * 0.05,
+				0, 0.18 + i * 0.2 + math.cos(t * 0.4 + i) * 0.05, 0
 			)
 			orb.BackgroundTransparency = 0.86 + math.sin(t * 0.7 + i) * 0.05
 		end
 	end)
 
 	input.Focused:Connect(function()
-		inputStroke.Color = ACCENT
-		inputStroke.Transparency = 0.15
+		inputStroke.Color = ACCENT; inputStroke.Transparency = 0.1
+		TweenService:Create(inputWrap, TweenInfo.new(0.12), { BackgroundColor3 = Color3.fromRGB(30, 28, 40) }):Play()
 	end)
 	input.FocusLost:Connect(function()
-		inputStroke.Color = Color3.fromRGB(72, 64, 82)
-		inputStroke.Transparency = 0.4
+		inputStroke.Color = Color3.fromRGB(72, 64, 84); inputStroke.Transparency = 0.4
+		TweenService:Create(inputWrap, TweenInfo.new(0.12), { BackgroundColor3 = Color3.fromRGB(22, 22, 29) }):Play()
 	end)
 
 	local function shake()
-		local orig = bg.Position
+		local orig = panel.Position
 		for i = 1, 6 do
-			local off = (i % 2 == 0) and 8 or -8
-			bg.Position = orig + UDim2.fromOffset(off, 0)
+			panel.Position = orig + UDim2.fromOffset((i % 2 == 0) and 9 or -9, 0)
 			task.wait(0.035)
 		end
-		bg.Position = orig
+		panel.Position = orig
 	end
-
 	local function setProgress(a)
-		TweenService:Create(progressFill, TweenInfo.new(0.3, Enum.EasingStyle.Quad), {
-			Size = UDim2.new(a, 0, 1, 0),
-		}):Play()
+		TweenService:Create(progFill, TweenInfo.new(0.28, Enum.EasingStyle.Quad), { Size = UDim2.new(a, 0, 1, 0) }):Play()
 	end
-
-	-- Drag
-	local dragging, dragStart, startPos = false, nil, nil
-	bg.InputBegan:Connect(function(inp)
-		if inp.UserInputType == Enum.UserInputType.MouseButton1 then
-			dragging = true; dragStart = inp.Position; startPos = bg.Position
-		end
-	end)
-	local dragConn = game:GetService("UserInputService").InputChanged:Connect(function(inp)
-		if dragging and inp.UserInputType == Enum.UserInputType.MouseMovement then
-			local d = inp.Position - dragStart
-			bg.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + d.X,
-				startPos.Y.Scale, startPos.Y.Offset + d.Y)
-		end
-	end)
-	local endConn = game:GetService("UserInputService").InputEnded:Connect(function(inp)
-		if inp.UserInputType == Enum.UserInputType.MouseButton1 then dragging = false end
-	end)
 
 	local result, waiting = nil, true
-
 	local function submit()
 		if not waiting then return end
 		local v = input.Text:match("^%s*(.-)%s*$")
 		if v == "" then
 			status.Text = "Paste a license key first."
 			status.TextColor3 = Color3.fromRGB(255, 120, 90)
-			shake()
-			return
+			shake(); return
 		end
 		status.Text = "Validating key with Vampauth..."
 		status.TextColor3 = ACCENT
-		setProgress(0.7)
-		result = v
-		waiting = false
+		loadBtn.Text = "VALIDATING..."
+		setProgress(0.72)
+		result = v; waiting = false
 	end
 
-	btn.Activated:Connect(submit)
+	loadBtn.Activated:Connect(submit)
 	input.FocusLost:Connect(function(enter) if enter then submit() end end)
 
 	pasteBtn.Activated:Connect(function()
@@ -297,52 +326,67 @@ local function askKey()
 			status.Text = "Pasted from clipboard."
 			status.TextColor3 = SUB
 		else
-			status.Text = "Clipboard empty / unavailable."
+			status.Text = "Clipboard empty or blocked."
 			status.TextColor3 = Color3.fromRGB(255, 120, 90)
 		end
 	end)
 
 	copyBtn.Activated:Connect(function()
 		local ok = pcall(function() setclipboard(input.Text) end)
-		status.Text = ok and "Copied key to clipboard." or "Copy failed."
+		status.Text = ok and "Copied key to clipboard." or "Clipboard copy failed."
 		status.TextColor3 = ok and SUB or Color3.fromRGB(255, 120, 90)
 	end)
 
 	while waiting do task.wait(0.03) end
-	setProgress(1)
-	status.Text = "Key accepted — loading..."
-	status.TextColor3 = Color3.fromRGB(120, 225, 170)
 
-	-- Fade out
-	TweenService:Create(bg, TweenInfo.new(0.25, Enum.EasingStyle.Quad), {
-		BackgroundTransparency = 1, Position = bg.Position + UDim2.fromOffset(0, -20),
+	setProgress(1)
+	status.Text = "Key accepted — loading panel..."
+	status.TextColor3 = Color3.fromRGB(120, 225, 170)
+	pillText.Text = "VERIFIED"
+	pillDot.BackgroundColor3 = Color3.fromRGB(120, 225, 170)
+	loadBtn.Text = "LOADING..."
+
+	TweenService:Create(panel, TweenInfo.new(0.28, Enum.EasingStyle.Quad), {
+		BackgroundTransparency = 1,
+		Position = panel.Position + UDim2.fromOffset(0, -24),
 	}):Play()
-	TweenService:Create(dim, TweenInfo.new(0.25), { BackgroundTransparency = 1 }):Play()
-	task.wait(0.28)
-	if conn then conn:Disconnect() end
-	if dragConn then dragConn:Disconnect() end
-	if endConn then endConn:Disconnect() end
+	TweenService:Create(dim, TweenInfo.new(0.28), { BackgroundTransparency = 1 }):Play()
+	TweenService:Create(glow, TweenInfo.new(0.28), {
+		BackgroundTransparency = 1,
+		Position = glow.Position + UDim2.fromOffset(0, -24),
+	}):Play()
+	task.wait(0.3)
+
+	animConn:Disconnect(); dragConn:Disconnect(); endConn:Disconnect()
 	gui:Destroy()
 	return result
 end
 
-if key == "" then
-	key = askKey()
+-- ============ FLOW ============
+local savedKey = loadSavedKey()
+
+if savedKey ~= "" then
+	-- Try saved key silently first
+	local ok, err = tryLoadViaVampauth(savedKey)
+	if ok then
+		return -- cheat loaded, no prompt shown
+	end
+	-- Saved key failed (expired / HWID mismatch / offline)
+	warn("[Seventh] Saved key failed: " .. tostring(err))
+	clearSavedKey()
+	-- fall through to prompt
 end
 
-getgenv().script_key = key
-script_key = key
+-- Prompt for key
+local newKey = askKey(savedKey)
+if not newKey or newKey == "" then return end
 
-local ok, err = pcall(function()
-	local src = game:HttpGet(VAMPAUTH_URL)
-	if not src or src == "" or src:lower():find("invalid") then
-		error("Invalid key or HWID mismatch")
-	end
-	loadstring(src)()
-end)
+saveKey(newKey)
 
+local ok, err = tryLoadViaVampauth(newKey)
 if not ok then
 	warn("[Seventh] Key check failed: " .. tostring(err))
+	clearSavedKey()
 	pcall(function()
 		game:GetService("StarterGui"):SetCore("SendNotification", {
 			Title = "Seventh Cheats",
