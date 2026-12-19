@@ -1,9 +1,8 @@
 --[[
 	Seventh Cheats — Key Menu Loader
-	Asks for key -> validates -> loads cheat payload
+	Asks for key -> validates via Vampauth -> loads payload
 ]]
 
-local PAYLOAD_URL = "https://raw.githubusercontent.com/sogisicated-hue/SeventhCheats/main/seventhcheats.lua"
 local VAMPAUTH_URL = "https://vampauth.com/v1/loaders/d796daf60db8359a164146f33dc4ca8a.lua"
 
 local Players = game:GetService("Players")
@@ -145,14 +144,4 @@ if not ok then
 		})
 	end)
 	return
-end
-
-local ok2, err2 = pcall(function()
-	local payload = game:HttpGet(PAYLOAD_URL .. "?t=" .. tostring(os.time()))
-	if not payload or payload == "" then error("Payload empty") end
-	loadstring(payload)()
-end)
-
-if not ok2 then
-	warn("[Seventh] Payload failed: " .. tostring(err2))
 end
