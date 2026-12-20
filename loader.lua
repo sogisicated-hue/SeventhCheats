@@ -1,15 +1,19 @@
 --[[
-	Seventh Cheats — Glass Key Loader v4
-	Saves key -> auto-validates on next run -> loads instantly if valid
+	Seventh Cheats — Glass Key Loader v6
+	- Saved key auto-loads instantly on next run
+	- Real clickable Discord hyperlink (opens link, not just clipboard)
+	- Vampauth HWID validation
 ]]
 
 local VAMPAUTH_URL = "https://vampauth.com/v1/loaders/d796daf60db8359a164146f33dc4ca8a.lua"
-local KEY_FILE = "SeventhKey.txt"
+local DISCORD_URL  = "https://discord.gg/UKUeajXNva"
+local KEY_FILE     = "SeventhKey.txt"
 
 local TweenService     = game:GetService("TweenService")
 local RunService       = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 local Players          = game:GetService("Players")
+local StarterGui       = game:GetService("StarterGui")
 local localPlayer      = Players.LocalPlayer
 local parentUI         = (gethui and gethui()) or localPlayer:WaitForChild("PlayerGui")
 
@@ -19,11 +23,23 @@ local TEXT    = Color3.fromRGB(246, 244, 250)
 local SUB     = Color3.fromRGB(170, 162, 182)
 local BG      = Color3.fromRGB(12, 12, 17)
 
+local function notify(text, dur)
+	pcall(function()
+		StarterGui:SetCore("SendNotification", {
+			Title = "Seventh Cheats",
+			Text = text,
+			Duration = dur or 4,
+		})
+	end)
+end
+
 local function loadSavedKey()
 	local k = getgenv().SeventhKey
 	if (not k or k == "") and isfile and isfile(KEY_FILE) then
 		local ok, c = pcall(readfile, KEY_FILE)
-		if ok and type(c) == "string" and c ~= "" then k = c:match("^%s*(.-)%s*$") end
+		if ok and type(c) == "string" and c ~= "" then
+			k = c:match("^%s*(.-)%s*$")
+		end
 	end
 	return k or ""
 end
@@ -79,7 +95,7 @@ local function askKey(prefill)
 	}, gui)
 
 	local glow = make("Frame", {
-		Size = UDim2.fromOffset(500, 330),
+		Size = UDim2.fromOffset(510, 360),
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.5),
 		BackgroundColor3 = ACCENT, BackgroundTransparency = 0.9,
@@ -87,7 +103,7 @@ local function askKey(prefill)
 	}, gui); corner(glow, 24)
 
 	local panel = make("Frame", {
-		Size = UDim2.fromOffset(480, 310),
+		Size = UDim2.fromOffset(490, 340),
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.5),
 		BackgroundColor3 = BG, BackgroundTransparency = 0.12,
@@ -169,7 +185,7 @@ local function askKey(prefill)
 	}, pill); corner(pillDot, 3)
 	local pillText = make("TextLabel", {
 		Size = UDim2.new(1, -24, 1, 0), Position = UDim2.fromOffset(23, 0),
-		BackgroundTransparency = 1, Text = "KEYAUTH",
+		BackgroundTransparency = 1, Text = "KEY SYSTEM",
 		TextXAlignment = Enum.TextXAlignment.Left,
 		Font = Enum.Font.GothamBold, TextSize = 9,
 		TextColor3 = Color3.fromRGB(120, 225, 170),
@@ -224,7 +240,7 @@ local function askKey(prefill)
 	}, progTrack); corner(progFill, 2)
 
 	local loadBtn = make("TextButton", {
-		Size = UDim2.new(1, -44, 0, 46), Position = UDim2.fromOffset(22, 182),
+		Size = UDim2.new(1, -44, 0, 44), Position = UDim2.fromOffset(22, 180),
 		BackgroundColor3 = ACCENT, Text = "LOAD SEVENTH CHEATS",
 		Font = Enum.Font.GothamBold, TextSize = 14,
 		TextColor3 = Color3.new(1, 1, 1), AutoButtonColor = false,
@@ -236,10 +252,32 @@ local function askKey(prefill)
 		}), Rotation = 90,
 	}, loadBtn)
 
+	-- Clickable RichText Discord link
+	local discordLink = make("TextLabel", {
+		Size = UDim2.new(1, -44, 0, 34), Position = UDim2.fromOffset(22, 232),
+		BackgroundColor3 = Color3.fromRGB(88, 101, 242),
+		BackgroundTransparency = 0.1, BorderSizePixel = 0,
+		Text = '<a href="' .. DISCORD_URL .. '">JOIN DISCORD — GET A KEY</a>',
+		RichText = true,
+		Font = Enum.Font.GothamBold, TextSize = 12,
+		TextColor3 = Color3.new(1, 1, 1),
+		TextXAlignment = Enum.TextXAlignment.Center,
+		TextYAlignment = Enum.TextYAlignment.Center,
+	}, panel); corner(discordLink, 9)
+	stroke(discordLink, Color3.fromRGB(120, 135, 255), 1, 0.4)
+
 	make("TextLabel", {
-		Size = UDim2.new(1, -44, 0, 18), Position = UDim2.fromOffset(22, 244),
+		Size = UDim2.new(1, -44, 0, 18), Position = UDim2.fromOffset(22, 276),
 		BackgroundTransparency = 1,
-		Text = "P = Paste from clipboard   •   C = Copy key   •   Enter = Load",
+		Text = DISCORD_URL,
+		TextXAlignment = Enum.TextXAlignment.Center,
+		Font = Enum.Font.GothamBold, TextSize = 11, TextColor3 = ACCENT,
+	}, panel)
+
+	make("TextLabel", {
+		Size = UDim2.new(1, -44, 0, 16), Position = UDim2.fromOffset(22, 296),
+		BackgroundTransparency = 1,
+		Text = "No key? Click the Discord button above to open the invite.",
 		TextXAlignment = Enum.TextXAlignment.Center,
 		Font = Enum.Font.Gotham, TextSize = 10, TextColor3 = SUB,
 	}, panel)
@@ -305,11 +343,11 @@ local function askKey(prefill)
 		if not waiting then return end
 		local v = input.Text:match("^%s*(.-)%s*$")
 		if v == "" then
-			status.Text = "Paste a license key first."
+			status.Text = "Paste a license key first — or click Discord above to get one."
 			status.TextColor3 = Color3.fromRGB(255, 120, 90)
 			shake(); return
 		end
-		status.Text = "Validating key with Vampauth..."
+		status.Text = "Validating key..."
 		status.TextColor3 = ACCENT
 		loadBtn.Text = "VALIDATING..."
 		setProgress(0.72)
@@ -366,18 +404,14 @@ end
 local savedKey = loadSavedKey()
 
 if savedKey ~= "" then
-	-- Try saved key silently first
 	local ok, err = tryLoadViaVampauth(savedKey)
 	if ok then
-		return -- cheat loaded, no prompt shown
+		return
 	end
-	-- Saved key failed (expired / HWID mismatch / offline)
 	warn("[Seventh] Saved key failed: " .. tostring(err))
 	clearSavedKey()
-	-- fall through to prompt
 end
 
--- Prompt for key
 local newKey = askKey(savedKey)
 if not newKey or newKey == "" then return end
 
@@ -387,11 +421,5 @@ local ok, err = tryLoadViaVampauth(newKey)
 if not ok then
 	warn("[Seventh] Key check failed: " .. tostring(err))
 	clearSavedKey()
-	pcall(function()
-		game:GetService("StarterGui"):SetCore("SendNotification", {
-			Title = "Seventh Cheats",
-			Text = "Invalid / expired key",
-			Duration = 5,
-		})
-	end)
+	notify("Invalid / expired key. Join Discord for a new one: " .. DISCORD_URL, 6)
 end
